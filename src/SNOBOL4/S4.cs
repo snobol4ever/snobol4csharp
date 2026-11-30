@@ -65,6 +65,7 @@ namespace SNOBOL4 {
         public static PATTERN Reduce(string tag, int n)             => new _Reduce(tag, n);
         public static PATTERN Reduce(Func<object> dynTag)           => new _Reduce(dynTag);
         public static PATTERN Reduce(Func<object> dynTag, int n)    => new _Reduce(dynTag, n);
+        public static PATTERN Reduce(string tag, Func<int, int?> n) => new _Reduce(tag, n);
         public static PATTERN Pop(Action<List<object>> set)         => new _Pop(set);
         /*--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
         public static void TRACE(TraceLevel level = TraceLevel.Off, int window = 12, System.IO.TextWriter? output = null) => Tracer.TRACE(level, window, output);

@@ -5,24 +5,28 @@ using static SNOBOL4.S4;
 using Xunit;
 namespace SNOBOL4.Tests {
     public class Tests_CLAWS : TestBase {
+        static string _num = "", _wrd = "", _tag = "";
         static readonly Dictionary<int, Dictionary<string, Dictionary<string, int>>> mem = new();
-        static readonly bool parseSucceeded;
 /*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
-        static Tests_CLAWS() {
-            string wrd = "", tag = "", num = "";
-            int curNum = 0;
-            var sep = SPAN(" \n");
-            var taggedWord = (NOTANY("_() \n") + BREAK("_")) % (v => wrd = v) + σ("_") + (ANY(UCASE) + SPAN(DIGITS + UCASE)) % (v => tag = v) + λ(() => {
-                if (!mem.ContainsKey(curNum)) mem[curNum] = new();
-                if (!mem[curNum].ContainsKey(wrd)) mem[curNum][wrd] = new();
-                if (!mem[curNum][wrd].ContainsKey(tag)) mem[curNum][wrd][tag] = 0;
-                mem[curNum][wrd][tag]++;
-            });
-            var sentenceHeader = SPAN(DIGITS) % (v => num = v) + σ("_CRD :_PUN") + λ(() => { curNum = int.Parse(num); mem[curNum] = new(); });
-            var claws_info = POS(0) + ARBNO((sentenceHeader | taggedWord) + sep) + RPOS(0);
-            string data = string.Join("", File.ReadAllLines("CLAWS5inTASA.dat"));
-            parseSucceeded = Engine.SEARCH(data, claws_info) != null;
+        static void token() {
+            int num = int.Parse(_num);
+            if (!mem.ContainsKey(num)) mem[num] = new();
+            if (!mem[num].ContainsKey(_wrd)) mem[num][_wrd] = new();
+            if (!mem[num][_wrd].ContainsKey(_tag)) mem[num][_wrd][_tag] = 0;
+            mem[num][_wrd][_tag]++;
         }
+/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
+        static readonly PATTERN cl_Claws        = POS(0)
+                                                + ARBNO( FENCE( SPAN(DIGITS) % (v => _num = v) + σ("_CRD") + SPAN(" \n") + σ(":_PUN")
+                                                              | (NOTANY("_") + BREAK("_")) % (v => _wrd = v)
+                                                                + σ("_")
+                                                                + (ANY(UCASE) + SPAN(DIGITS + UCASE)) % (v => _tag = v) + λ(token)
+                                                              )
+                                                       + SPAN(" \n")
+                                                       )
+                                                + RPOS(0)
+                                                ;
+        static readonly bool parseSucceeded     = Engine.FULLMATCH(File.ReadAllText("CLAWS5inTASA.dat"), cl_Claws) != null;
 /*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
         [Fact] public void claws_parse_succeeds() => Assert.True(parseSucceeded);
         [Fact] public void claws_produces_244_sentences() => Assert.Equal(244, mem.Count);

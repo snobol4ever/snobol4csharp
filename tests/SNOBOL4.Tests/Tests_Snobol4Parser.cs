@@ -1,8 +1,6 @@
-using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
-using System.Text.RegularExpressions;
 using SNOBOL4;
 using static SNOBOL4.S4;
 using Xunit;
@@ -11,153 +9,253 @@ namespace SNOBOL4.Tests {
     public class Tests_Snobol4Parser : TestBase {
         readonly ITestOutputHelper _out;
         public Tests_Snobol4Parser(ITestOutputHelper output) => _out = output;
-        const string ALNUM_DOT_UNDER = "." + DIGITS + UCASE + "_" + LCASE;
-        class Ctx { public string tx = ""; public string nm = ""; public string sor = ""; public string brackets = ""; public List<object>? tree = null; }
-        static PATTERN MakeNl() => σ("\n");
-        static PATTERN Makeς(Ctx c) => SPAN(" \t") + FENCE(MakeNl() + (σ("+") | σ(".")) + FENCE(SPAN(" \t") | ε()) | ε()) | MakeNl() + (σ("+") | σ(".")) + FENCE(SPAN(" \t") | ε());
-        static PATTERN Makeη(Ctx c) => Makeς(c) | ε();
-        static PATTERN MakeInteger(Ctx c) => SPAN(DIGITS) % (v => c.tx = v);
-        static PATTERN MakeDQ(Ctx c) => (σ("\"") + BREAK("\"\n") + σ("\"")) % (v => c.tx = v);
-        static PATTERN MakeSQ(Ctx c) => (σ("'") + BREAK("'\n") + σ("'")) % (v => c.tx = v);
-        static PATTERN MakeString(Ctx c) => MakeSQ(c) | MakeDQ(c);
+        const string nl = "\n", tab = "\t";
+        static string _tx = "", _thx = "", _sf = "", _brackets = "";
+        static List<object>? _tree = null;
 /*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
-        static PATTERN MakeReal(Ctx c) =>
-            ( SPAN(DIGITS) + (σ(".") + FENCE(SPAN(DIGITS) | ε()) | ε()) + (σ("E") | σ("e")) + (σ("+") | σ("-") | ε()) + SPAN(DIGITS) | SPAN(DIGITS) + σ(".") + FENCE(SPAN(DIGITS) | ε()) ) %
-            (v => c.tx = v);
+        static string upr(string s) => s.ToUpperInvariant();
+        static PATTERN match(string subject, PATTERN pattern) => Λ(() => Engine.SEARCH(subject, pattern) != null);
 /*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
-        static PATTERN MakeId(Ctx c) => (ANY(UCASE + LCASE) + FENCE(SPAN(ALNUM_DOT_UNDER) | ε())) % (v => c.nm = v);
-/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
-        static readonly HashSet<string> Functions =
-            new() { "ANY","APPLY","ARBNO","ARG","ARRAY","ATAN","BACKSPACE","BREAK","BREAKX", "CHAR","CHOP","CLEAR","CODE","COLLECT","CONVERT","COPY","COS","DATA", "DATATYPE","DATE","DEFINE","DETACH",
-                "DIFFER","DUMP","DUPL","EJECT", "ENDFILE","EQ","EVAL","EXIT","EXP","FENCE","FIELD","GE","GT","HOST", "IDENT","INPUT","INTEGER","ITEM","LE","LEN","LEQ","LGE","LGT","LLE", "LLT","LN",
-                "LNE","LOAD","LOCAL","LPAD","LT","NE","NOTANY","OPSYN","OUTPUT", "POS","PROTOTYPE","REMDR","REPLACE","REVERSE","REWIND","RPAD","RPOS", "RSORT","RTAB","SET","SETEXIT","SIN","SIZE",
-                "SORT","SPAN","SQRT","STOPTR", "SUBSTR","TAB","TABLE","TAN","TIME","TRACE","TRIM","UNLOAD" };
-/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
-        static readonly HashSet<string> BuiltinVars = new() { "ABORT","ARB","BAL","FAIL","FENCE","INPUT","OUTPUT","REM","TERMINAL" };
-        static readonly HashSet<string> SpecialNms = new() { "ABORT","CONTINUE","END","FRETURN","NRETURN","RETURN","SCONTINUE","START" };
-/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
-        static readonly HashSet<string> ProtKwds =
-            new() { "ABORT","ALPHABET","ARB","BAL","FAIL","FENCE","FILE","FNCLEVEL", "LASTFILE","LASTLINE","LASTNO","LCASE","LINE","REM","RTNTYPE", "STCOUNT","STNO","SUCCEED","UCASE" };
-/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
-        static readonly HashSet<string> UnprotKwds =
-            new() { "ABEND","ANCHOR","CASE","CODE","COMPARE","DUMP","ERRLIMIT", "ERRTEXT","ERRTYPE","FTRACE","INPUT","MAXLNGTH","OUTPUT", "PROFILE","STLIMIT","TRACE","TRIM","FULLSCAN" };
-/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
-        static PATTERN MakeFunction (Ctx c) => φ(@"\b(?<nm>" + string.Join("|", Functions) + @")\b", (n,v) => { if(n=="nm") c.nm=v; });
-        static PATTERN MakeBuiltinVar(Ctx c) => φ(@"\b(?<nm>" + string.Join("|", BuiltinVars)+ @")\b", (n,v) => { if(n=="nm") c.nm=v; });
-        static PATTERN MakeSpecialNm (Ctx c) => φ(@"\b(?<nm>" + string.Join("|", SpecialNms) + @")\b", (n,v) => { if(n=="nm") c.nm=v; });
-        static PATTERN MakeProtKwd (Ctx c) => φ(@"\&(?<nm>" + string.Join("|", ProtKwds) + @")\b", (n,v) => { if(n=="nm") c.nm=v; });
-        static PATTERN MakeUnprotKwd (Ctx c) => φ(@"\&(?<nm>" + string.Join("|", UnprotKwds) + @")\b", (n,v) => { if(n=="nm") c.nm=v; });
-/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
-        static PATTERN τ(string op, Ctx c) {
-            var η = Makeη(c);
-            var ς = Makeς(c);
-            return op switch { "=" => ς + σ("=") + ς, "?" => ς + σ("?") + ς, "|" => ς + σ("|") + ς, "+" => ς + σ("+") + ς, "-" => ς + σ("-") + ς, "/" => ς + σ("/") + ς, "*" => ς +
-                σ("*") + ς, "^" => ς + σ("^") + ς, "!" => ς + σ("!") + ς, "**" => ς + σ("**") + ς, "$" => ς + σ("$") + ς, "." => ς + σ(".") + ς, "&" => ς + σ("&") + ς, "@" => ς +
-                σ("@") + ς, "#" => ς + σ("#") + ς, "%" => ς + σ("%") + ς, "~" => ς + σ("~") + ς, "," => η + σ(",") + η, "(" => σ("(") + η, "[" => σ("[") + η, "<" => σ("<") + η,
-                ")" => η + σ(")"), "]" => η + σ("]"), ">" => η + σ(">"), _ => throw new Exception($"τ: unknown op '{op}'") };
+        static PATTERN icase(string str) {
+            PATTERN p = ε();
+            foreach (char ch in str) p = p + (char.IsLetter(ch) ? σ(upr(ch.ToString())) | σ(ch.ToString().ToLowerInvariant()) : σ(ch.ToString()));
+            return p;
         }
 /*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
-        class Grammar {
-            public PATTERN? Expr = null;
-            public PATTERN? XList = null;
-            public PATTERN? ExprList= null;
-            public PATTERN? Expr16 = null;
-            public PATTERN? Expr14 = null;
-            public PATTERN? Expr13 = null;
-            public PATTERN? Expr12 = null;
-            public PATTERN? Expr11 = null;
-            public PATTERN? Expr10 = null;
-            public PATTERN? Expr9 = null;
-            public PATTERN? Expr8 = null;
-            public PATTERN? Expr7 = null;
-            public PATTERN? Expr6 = null;
-            public PATTERN? Expr5 = null;
-            public PATTERN? X4 = null;
-            public PATTERN? Expr4 = null;
-            public PATTERN? X3 = null;
-            public PATTERN? Expr3 = null;
-            public PATTERN? Expr2 = null;
-            public PATTERN? Expr1 = null;
-            public PATTERN? Expr0 = null;
-            public PATTERN? Command = null;
-            public PATTERN? Commands= null;
-            public PATTERN? Target = null;
-            public PATTERN? SorF = null;
-            public PATTERN? Goto = null;
-            public PATTERN? Stmt = null;
-            public PATTERN? Compiland = null;
-        }
+        static readonly PATTERN sno_Integer     = SPAN(DIGITS);
+        static readonly PATTERN sno_DQ          = σ("\"") + BREAK("\"" + nl) + σ("\"");
+        static readonly PATTERN sno_SQ          = σ("'") + BREAK("'" + nl) + σ("'");
+        static readonly PATTERN sno_String      = ζ(() => sno_SQ) | ζ(() => sno_DQ);
+        static readonly PATTERN sno_Real        = ( SPAN(DIGITS)
+                                                    + (σ(".") + FENCE(SPAN(DIGITS) | ε()) | ε())
+                                                    + (σ("E") | σ("e"))
+                                                    + (σ("+") | σ("-") | ε())
+                                                    + SPAN(DIGITS)
+                                                  | SPAN(DIGITS) + σ(".") + FENCE(SPAN(DIGITS) | ε())
+                                                  );
+        static readonly PATTERN sno_Id          = ANY(UCASE + LCASE) + FENCE(SPAN("." + DIGITS + UCASE + "_" + LCASE) | ε());
+        static readonly PATTERN sno_Function    = SPAN("." + DIGITS + UCASE + "_" + LCASE) * (v => _tx = v) + match(sno_Functions, ζ(() => sno_TxInList));
+        static readonly PATTERN sno_BuiltinVar  = SPAN("." + DIGITS + UCASE + "_" + LCASE) * (v => _tx = v) + match(sno_BuiltinVars, ζ(() => sno_TxInList));
+        static readonly PATTERN sno_SpecialNm   = SPAN("." + DIGITS + UCASE + "_" + LCASE) * (v => _tx = v) + match(sno_SpecialNms, ζ(() => sno_TxInList));
+        static readonly PATTERN sno_ProtKwd     = σ("&") + SPAN(UCASE + LCASE) * (v => _tx = v) + match(sno_ProtKwds, ζ(() => sno_TxInList));
+        static readonly PATTERN sno_UnprotKwd   = σ("&") + SPAN(UCASE + LCASE) * (v => _tx = v) + match(sno_UnprotKwds, ζ(() => sno_TxInList));
 /*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
-        static Grammar BuildGrammar(Ctx c) {
-            var g = new Grammar();
-            var nl = MakeNl();
-            var Id = MakeId(c);
-            var Integer = MakeInteger(c);
-            var String_ = MakeString(c);
-            var Real = MakeReal(c);
-            var Function = MakeFunction(c);
-            var BuiltinVar = MakeBuiltinVar(c);
-            var SpecialNm = MakeSpecialNm(c);
-            var ProtKwd = MakeProtKwd(c);
-            var UnprotKwd = MakeUnprotKwd(c);
-            var η = Makeη(c);
-            var ς = Makeς(c);
-            var Expr17 =
-                FENCE( ( nPush() + τ("(", c) + ζ(() => g.Expr!) + ( τ(",", c) + ζ(() => g.XList!) + Reduce(",", -2) | ε() + Reduce("()", 1) ) + τ(")", c) + nPop() ) | Function +
-                    Shift("Function", () => (object)c.nm.ToUpper()) + τ("(", c) + ζ(() => g.ExprList!) + τ(")", c) + Reduce("Call", 2) | Id + Shift("Id", () => (object)c.nm) + τ("(", c) +
-                    ζ(() => g.ExprList!) + τ(")", c) + Reduce("Call", 2) | BuiltinVar + Shift("BuiltinVar", () => (object)c.nm) | SpecialNm + Shift("SpecialNm", () => (object)c.nm) | Id +
-                    Shift("Id", () => (object)c.nm) | String_ % (v => c.tx = v) + Shift("String", () => (object)c.tx) | Real % (v => c.tx = v) + Shift("Real", () => (object)c.tx) | Integer %
-                    (v => c.tx = v) + Shift("Integer", () => (object)c.tx) );
-            g.Expr16 = nInc() + ( τ("[", c) + ζ(() => g.ExprList!) + τ("]", c) | τ("<", c) + ζ(() => g.ExprList!) + τ(">", c) ) + FENCE(ζ(() => g.Expr16!) | ε());
-            var Expr15 = Expr17 + FENCE(nPush() + g.Expr16 + Reduce("[]", -2) + nPop() | ε());
-            g.Expr14 = σ("@") + ζ(() => g.Expr14!) + Reduce("@", 1) | σ("~") + ζ(() => g.Expr14!) + Reduce("~", 1) | σ("?") + ζ(() => g.Expr14!) + Reduce("?", 1) | ProtKwd +
-                Shift("ProtKwd", () => (object)c.nm) | UnprotKwd + Shift("UnprotKwd", () => (object)c.nm) | σ("&") + ζ(() => g.Expr14!) + Reduce("&", 1) | σ("+") + ζ(() => g.Expr14!) +
-                Reduce("+", 1) | σ("-") + ζ(() => g.Expr14!) + Reduce("-", 1) | σ("*") + ζ(() => g.Expr14!) + Reduce("*", 1) | σ("$") + ζ(() => g.Expr14!) + Reduce("$", 1) | σ(".") +
-                ζ(() => g.Expr14!) + Reduce(".", 1) | σ("!") + ζ(() => g.Expr14!) + Reduce("!", 1) | σ("%") + ζ(() => g.Expr14!) + Reduce("%", 1) | σ("/") + ζ(() => g.Expr14!) +
-                Reduce("/", 1) | σ("#") + ζ(() => g.Expr14!) + Reduce("#", 1) | σ("=") + ζ(() => g.Expr14!) + Reduce("=", 1) | σ("|") + ζ(() => g.Expr14!) + Reduce("|", 1) | Expr15;
-            g.Expr13 = g.Expr14 + FENCE(τ("~",c) + ζ(()=>g.Expr13!) + Reduce("~",2) | ε());
-            g.Expr12 = g.Expr13 + FENCE(τ("$",c) + ζ(()=>g.Expr12!) + Reduce("$",2) |τ(".",c) + ζ(()=>g.Expr12!) + Reduce(".",2) | ε());
-            g.Expr11 = g.Expr12 + FENCE((τ("^",c)|τ("!",c)|τ("**",c)) + ζ(()=>g.Expr11!) + Reduce("^",2) | ε());
-            g.Expr10 = g.Expr11 + FENCE(τ("%",c) + ζ(()=>g.Expr10!) + Reduce("%",2) | ε());
-            g.Expr9 = g.Expr10 + FENCE(τ("*",c) + ζ(()=>g.Expr9!) + Reduce("*",2) | ε());
-            g.Expr8 = g.Expr9 + FENCE(τ("/",c) + ζ(()=>g.Expr8!) + Reduce("/",2) | ε());
-            g.Expr7 = g.Expr8 + FENCE(τ("#",c) + ζ(()=>g.Expr7!) + Reduce("#",2) | ε());
-            g.Expr6 = g.Expr7 + FENCE(τ("+",c) + ζ(()=>g.Expr6!) + Reduce("+",2) |τ("-",c) + ζ(()=>g.Expr6!) + Reduce("-",2) | ε());
-            g.Expr5 = g.Expr6 + FENCE(τ("@",c) + ζ(()=>g.Expr5!) + Reduce("@",2) | ε());
-            g.X4 = nInc() + g.Expr5 + FENCE(ς + ζ(() => g.X4!) | ε());
-            g.Expr4 = nPush() + g.X4 + Reduce("..", -1) + nPop();
-            g.X3 = nInc() + g.Expr4 + FENCE(τ("|",c) + ζ(()=>g.X3!) | ε());
-            g.Expr3 = nPush() + g.X3 + Reduce("|", -1) + nPop();
-            g.Expr2 = g.Expr3 + FENCE(τ("&",c) + ζ(()=>g.Expr2!) + Reduce("&",2) | ε());
-            g.Expr1 = g.Expr2 + FENCE(τ("?",c) + ζ(()=>g.Expr1!) + Reduce("?",2) | ε());
-            g.Expr0 = g.Expr1 + FENCE(τ("=",c) + ζ(()=>g.Expr0!) + Reduce("=",2) | ε());
-            g.Expr = g.Expr0;
-            g.XList = nInc() + (g.Expr | Shift()) + FENCE(τ(",",c) + ζ(()=>g.XList!) | ε());
-            g.ExprList = nPush() + g.XList + Reduce("ExprList", -1) + nPop();
-            var SGoto = (σ("S") | σ("s")) + λ(() => c.sor = "S");
-            var FGoto = (σ("F") | σ("f")) + λ(() => c.sor = "F");
-            g.SorF = SGoto | FGoto;
-            g.Target = τ("(", c) + λ(() => c.brackets="()") + g.Expr + τ(")", c) | τ("<", c) + λ(() => c.brackets="<>") + g.Expr + τ(">", c);
-            g.Goto = η + σ(":") + η +
-                FENCE( g.Target + Reduce(() => (object)c.brackets, 1) + Shift() | g.SorF + g.Target + Reduce(() => (object)(c.sor + c.brackets), 1) +
-                    FENCE(η + g.SorF + g.Target + Reduce(() => (object)(c.sor + c.brackets), 1) | Shift()) );
-            var Control = σ("-") + BREAK("\n;") % (v => c.tx = v);
-            var Comment = σ("*") + BREAK("\n") % (v => c.tx = v);
-            var Label = BREAK(" \t\n;") % (v => c.tx = v) + Shift("Label", () => (object)c.tx);
-            g.Stmt = Label +
-                ( ς + g.Expr14 + Reduce("Subject", 1) +
-                    FENCE( Shift() + ς + ( σ("=") + Shift("=") + ς + g.Expr | σ("=") + Shift("=") + Shift() ) | (τ("?",c) | ς) + g.Expr1 +
-                        FENCE( ς + ( σ("=") + Shift("=") + ς + g.Expr | σ("=") + Shift("=") + Shift() ) | Shift() + Shift() ) | Shift() + Shift() + Shift() ) |
-                    Shift() + Shift() + Shift() + Shift() ) +
-                FENCE(g.Goto | Shift() + Shift()) + η;
-            g.Command = nInc() +
-                FENCE( Comment + Shift("comment", () => (object)c.tx) + Reduce("Comment", 1) + nl | Control + Shift("control", () => (object)c.tx) + Reduce("Control", 1) + (nl | σ(";")) | g.Stmt +
-                    Reduce("Stmt", 7) + (nl | σ(";")) );
-            g.Commands = ζ(() => g.Command!) + FENCE(ζ(() => g.Commands!) | ε());
-            g.Compiland = POS(0) + nPush() + ARBNO(g.Command) + Reduce("Parse", -1) + ( φ(@"[Ee][Nn][Dd]\b", (_,__)=>{}) + BREAK("\n") + nl + ARBNO(BREAK("\n") + nl) | ε() ) + nPop() +
-                Pop(t => c.tree = t) + RPOS(0);
-            return g;
-        }
+        static readonly PATTERN sno_Gray        = ζ(() => sno_White) | ε();
+        static readonly PATTERN sno_White       = ( SPAN(" " + tab)
+                                                    + FENCE(σ(nl) + (σ("+") | σ(".")) + FENCE(SPAN(" " + tab) | ε()) | ε())
+                                                  | σ(nl) + (σ("+") | σ(".")) + FENCE(SPAN(" " + tab) | ε())
+                                                  );
+/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
+        static readonly PATTERN sno_TxInList    = (POS(0) | σ(" ")) + σ(() => upr(_tx)) + (σ(" ") | RPOS(0));
+        const string sno_SpecialNms             = "ABORT CONTINUE END FRETURN NRETURN RETURN SCONTINUE START";
+        const string sno_BuiltinVars            = "ABORT ARB BAL FAIL FENCE INPUT OUTPUT REM TERMINAL";
+        const string sno_ProtKwds               = "ABORT ALPHABET ARB BAL FAIL FENCE FILE FNCLEVEL "
+                                                + "LASTFILE LASTLINE LASTNO LCASE LINE REM RTNTYPE "
+                                                + "STCOUNT STNO SUCCEED UCASE";
+        const string sno_UnprotKwds             = "ABEND ANCHOR CASE CODE COMPARE DUMP ERRLIMIT "
+                                                + "ERRTEXT ERRTYPE FTRACE INPUT MAXLNGTH OUTPUT "
+                                                + "PROFILE STLIMIT TRACE TRIM FULLSCAN";
+        const string sno_Functions              = "ANY APPLY ARBNO ARG ARRAY ATAN BACKSPACE BREAK BREAKX "
+                                                + "CHAR CHOP CLEAR CODE COLLECT CONVERT COPY COS DATA "
+                                                + "DATATYPE DATE DEFINE DETACH DIFFER DUMP DUPL EJECT "
+                                                + "ENDFILE EQ EVAL EXIT EXP FENCE FIELD GE GT HOST "
+                                                + "IDENT INPUT INTEGER ITEM LE LEN LEQ LGE LGT LLE "
+                                                + "LLT LN LNE LOAD LOCAL LPAD LT NE NOTANY OPSYN OUTPUT "
+                                                + "POS PROTOTYPE REMDR REPLACE REVERSE REWIND RPAD RPOS "
+                                                + "RSORT RTAB SET SETEXIT SIN SIZE SORT SPAN SQRT STOPTR "
+                                                + "SUBSTR TAB TABLE TAN TIME TRACE TRIM UNLOAD";
+/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
+        static readonly Dictionary<string, PATTERN> sno_Op = new() {
+            ["="]                               = ζ(() => sno_White) + σ("=") + ζ(() => sno_White),
+            ["?"]                               = ζ(() => sno_White) + σ("?") + ζ(() => sno_White),
+            ["|"]                               = ζ(() => sno_White) + σ("|") + ζ(() => sno_White),
+            ["+"]                               = ζ(() => sno_White) + σ("+") + ζ(() => sno_White),
+            ["-"]                               = ζ(() => sno_White) + σ("-") + ζ(() => sno_White),
+            ["/"]                               = ζ(() => sno_White) + σ("/") + ζ(() => sno_White),
+            ["*"]                               = ζ(() => sno_White) + σ("*") + ζ(() => sno_White),
+            ["^"]                               = ζ(() => sno_White) + σ("^") + ζ(() => sno_White),
+            ["!"]                               = ζ(() => sno_White) + σ("!") + ζ(() => sno_White),
+            ["**"]                              = ζ(() => sno_White) + σ("**") + ζ(() => sno_White),
+            ["$"]                               = ζ(() => sno_White) + σ("$") + ζ(() => sno_White),
+            ["."]                               = ζ(() => sno_White) + σ(".") + ζ(() => sno_White),
+            ["&"]                               = ζ(() => sno_White) + σ("&") + ζ(() => sno_White),
+            ["@"]                               = ζ(() => sno_White) + σ("@") + ζ(() => sno_White),
+            ["#"]                               = ζ(() => sno_White) + σ("#") + ζ(() => sno_White),
+            ["%"]                               = ζ(() => sno_White) + σ("%") + ζ(() => sno_White),
+            ["~"]                               = ζ(() => sno_White) + σ("~") + ζ(() => sno_White),
+            [","]                               = ζ(() => sno_Gray) + σ(",") + ζ(() => sno_Gray),
+            ["("]                               = σ("(") + ζ(() => sno_Gray),
+            ["["]                               = σ("[") + ζ(() => sno_Gray),
+            ["<"]                               = σ("<") + ζ(() => sno_Gray),
+            [")"]                               = ζ(() => sno_Gray) + σ(")"),
+            ["]"]                               = ζ(() => sno_Gray) + σ("]"),
+            [">"]                               = ζ(() => sno_Gray) + σ(">"),
+        };
+        static PATTERN τ(string op) => sno_Op[op];
+/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
+        static readonly PATTERN sno_ExprList    = nPush()
+                                                + ζ(() => sno_XList)
+                                                + Reduce("ExprList", n => n > 1 ? n : null)
+                                                + nPop();
+        static readonly PATTERN sno_XList       = nInc()
+                                                + (ζ(() => sno_Expr) | Shift())
+                                                + FENCE(τ(",") + ζ(() => sno_XList) | ε());
+        static readonly PATTERN sno_Expr        = ζ(() => sno_Expr0);
+        static readonly PATTERN sno_Expr0       = ζ(() => sno_Expr1) + FENCE(τ("=") + ζ(() => sno_Expr0) + Reduce("=", 2) | ε());
+        static readonly PATTERN sno_Expr1       = ζ(() => sno_Expr2) + FENCE(τ("?") + ζ(() => sno_Expr1) + Reduce("?", 2) | ε());
+        static readonly PATTERN sno_Expr2       = ζ(() => sno_Expr3) + FENCE(τ("&") + ζ(() => sno_Expr2) + Reduce("&", 2) | ε());
+        static readonly PATTERN sno_Expr3       = nPush() + ζ(() => sno_X3) + Reduce("|", n => n > 1 ? n : null) + nPop();
+        static readonly PATTERN sno_X3          = nInc() + ζ(() => sno_Expr4) + FENCE(τ("|") + ζ(() => sno_X3) | ε());
+        static readonly PATTERN sno_Expr4       = nPush() + ζ(() => sno_X4) + Reduce("..", n => n > 1 ? n : null) + nPop();
+        static readonly PATTERN sno_X4          = nInc() + ζ(() => sno_Expr5) + FENCE(ζ(() => sno_White) + ζ(() => sno_X4) | ε());
+        static readonly PATTERN sno_Expr5       = ζ(() => sno_Expr6) + FENCE(τ("@") + ζ(() => sno_Expr5) + Reduce("@", 2) | ε());
+        static readonly PATTERN sno_Expr6       = ζ(() => sno_Expr7)
+                                                + FENCE( τ("+") + ζ(() => sno_Expr6) + Reduce("+", 2)
+                                                       | τ("-") + ζ(() => sno_Expr6) + Reduce("-", 2)
+                                                       | ε()
+                                                       );
+        static readonly PATTERN sno_Expr7       = ζ(() => sno_Expr8) + FENCE(τ("#") + ζ(() => sno_Expr7) + Reduce("#", 2) | ε());
+        static readonly PATTERN sno_Expr8       = ζ(() => sno_Expr9) + FENCE(τ("/") + ζ(() => sno_Expr8) + Reduce("/", 2) | ε());
+        static readonly PATTERN sno_Expr9       = ζ(() => sno_Expr10) + FENCE(τ("*") + ζ(() => sno_Expr9) + Reduce("*", 2) | ε());
+        static readonly PATTERN sno_Expr10      = ζ(() => sno_Expr11) + FENCE(τ("%") + ζ(() => sno_Expr10) + Reduce("%", 2) | ε());
+        static readonly PATTERN sno_Expr11      = ζ(() => sno_Expr12)
+                                                + FENCE( (τ("^") | τ("!") | τ("**")) + ζ(() => sno_Expr11) + Reduce("^", 2)
+                                                       | ε()
+                                                       );
+        static readonly PATTERN sno_Expr12      = ζ(() => sno_Expr13)
+                                                + FENCE( τ("$") + ζ(() => sno_Expr12) + Reduce("$", 2)
+                                                       | τ(".") + ζ(() => sno_Expr12) + Reduce(".", 2)
+                                                       | ε()
+                                                       );
+        static readonly PATTERN sno_Expr13      = ζ(() => sno_Expr14) + FENCE(τ("~") + ζ(() => sno_Expr13) + Reduce("~", 2) | ε());
+        static readonly PATTERN sno_Expr14      = σ("@") + ζ(() => sno_Expr14) + Reduce("@", 1)
+                                                | σ("~") + ζ(() => sno_Expr14) + Reduce("~", 1)
+                                                | σ("?") + ζ(() => sno_Expr14) + Reduce("?", 1)
+                                                | ζ(() => sno_ProtKwd) % (v => _thx = v) + Shift("ProtKwd", () => _thx)
+                                                | ζ(() => sno_UnprotKwd) % (v => _thx = v) + Shift("UnprotKwd", () => _thx)
+                                                | σ("&") + ζ(() => sno_Expr14) + Reduce("&", 1)
+                                                | σ("+") + ζ(() => sno_Expr14) + Reduce("+", 1)
+                                                | σ("-") + ζ(() => sno_Expr14) + Reduce("-", 1)
+                                                | σ("*") + ζ(() => sno_Expr14) + Reduce("*", 1)
+                                                | σ("$") + ζ(() => sno_Expr14) + Reduce("$", 1)
+                                                | σ(".") + ζ(() => sno_Expr14) + Reduce(".", 1)
+                                                | σ("!") + ζ(() => sno_Expr14) + Reduce("!", 1)
+                                                | σ("%") + ζ(() => sno_Expr14) + Reduce("%", 1)
+                                                | σ("/") + ζ(() => sno_Expr14) + Reduce("/", 1)
+                                                | σ("#") + ζ(() => sno_Expr14) + Reduce("#", 1)
+                                                | σ("=") + ζ(() => sno_Expr14) + Reduce("=", 1)
+                                                | σ("|") + ζ(() => sno_Expr14) + Reduce("|", 1)
+                                                | ζ(() => sno_Expr15);
+        static readonly PATTERN sno_Expr15      = ζ(() => sno_Expr17)
+                                                + FENCE( nPush() + ζ(() => sno_Expr16) + Reduce("[]", n => n + 1) + nPop()
+                                                       | ε()
+                                                       );
+        static readonly PATTERN sno_Expr16      = nInc()
+                                                + (τ("[") + ζ(() => sno_ExprList) + τ("]") | τ("<") + ζ(() => sno_ExprList) + τ(">"))
+                                                + FENCE(ζ(() => sno_Expr16) | ε());
+        static readonly PATTERN sno_Expr17      = FENCE( nPush()
+                                                         + τ("(")
+                                                         + ζ(() => sno_Expr)
+                                                         + ( τ(",") + ζ(() => sno_XList) + Reduce(",", n => n + 1)
+                                                           | ε() + Reduce("()", 1)
+                                                           )
+                                                         + τ(")")
+                                                         + nPop()
+                                                       | ζ(() => sno_Function) % (v => _thx = v) + Shift("Function", () => _thx)
+                                                         + τ("(")
+                                                         + ζ(() => sno_ExprList)
+                                                         + τ(")")
+                                                         + Reduce("Call", 2)
+                                                       | ζ(() => sno_Id) % (v => _thx = v) + Shift("Id", () => _thx)
+                                                         + τ("(")
+                                                         + ζ(() => sno_ExprList)
+                                                         + τ(")")
+                                                         + Reduce("Call", 2)
+                                                       | ζ(() => sno_BuiltinVar) % (v => _thx = v) + Shift("BuiltinVar", () => _thx)
+                                                       | ζ(() => sno_SpecialNm) % (v => _thx = v) + Shift("SpecialNm", () => _thx)
+                                                       | ζ(() => sno_Id) % (v => _thx = v) + Shift("Id", () => _thx)
+                                                       | ζ(() => sno_String) % (v => _thx = v) + Shift("String", () => _thx)
+                                                       | ζ(() => sno_Real) % (v => _thx = v) + Shift("Real", () => _thx)
+                                                       | ζ(() => sno_Integer) % (v => _thx = v) + Shift("Integer", () => _thx)
+                                                       );
+/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
+        static readonly PATTERN sno_SGoto       = (σ("S") | σ("s")) % (_ => _sf = "S");
+        static readonly PATTERN sno_FGoto       = (σ("F") | σ("f")) % (_ => _sf = "F");
+        static readonly PATTERN sno_SorF        = ζ(() => sno_SGoto) | ζ(() => sno_FGoto);
+        static readonly PATTERN sno_Target      = τ("(") % (_ => _brackets = "()") + ζ(() => sno_Expr) + τ(")")
+                                                | τ("<") % (_ => _brackets = "<>") + ζ(() => sno_Expr) + τ(">");
+        static readonly PATTERN sno_Goto        = ζ(() => sno_Gray)
+                                                + σ(":")
+                                                + ζ(() => sno_Gray)
+                                                + FENCE( ζ(() => sno_Target)
+                                                         + Reduce(() => ":" + _brackets, 1)
+                                                         + Shift()
+                                                       | ζ(() => sno_SorF)
+                                                         + ζ(() => sno_Target)
+                                                         + Reduce(() => ":" + _sf + _brackets, 1)
+                                                         + FENCE( ζ(() => sno_Gray) + ζ(() => sno_SorF) + ζ(() => sno_Target) + Reduce(() => ":" + _sf + _brackets, 1)
+                                                                | Shift()
+                                                                )
+                                                       );
+/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
+        static readonly PATTERN sno_Control     = σ("-") + BREAK(nl + ";");
+        static readonly PATTERN sno_Comment     = σ("*") + BREAK(nl);
+        static readonly PATTERN sno_Label       = BREAK(" " + tab + nl + ";") % (v => _thx = v) + Shift("Label", () => _thx);
+        static readonly PATTERN sno_Stmt        = ζ(() => sno_Label)
+                                                + ( ζ(() => sno_White)
+                                                    + ζ(() => sno_Expr14)
+                                                    + FENCE( Shift()
+                                                             + ζ(() => sno_White)
+                                                             + ( σ("=") % (v => _thx = v) + Shift("=", () => _thx) + ζ(() => sno_White) + ζ(() => sno_Expr)
+                                                               | σ("=") % (v => _thx = v) + Shift("=", () => _thx) + Shift()
+                                                               )
+                                                           | (τ("?") | ζ(() => sno_White))
+                                                             + ζ(() => sno_Expr1)
+                                                             + FENCE( ζ(() => sno_White)
+                                                                      + ( σ("=") % (v => _thx = v) + Shift("=", () => _thx) + ζ(() => sno_White) + ζ(() => sno_Expr)
+                                                                        | σ("=") % (v => _thx = v) + Shift("=", () => _thx) + Shift()
+                                                                        )
+                                                                    | Shift() + Shift()
+                                                                    )
+                                                           | Shift()
+                                                             + Shift()
+                                                             + Shift()
+                                                           )
+                                                  | Shift()
+                                                    + Shift()
+                                                    + Shift()
+                                                    + Shift()
+                                                  )
+                                                + FENCE( ζ(() => sno_Goto)
+                                                       | Shift() + Shift()
+                                                       )
+                                                + ζ(() => sno_Gray);
+/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
+        static readonly PATTERN sno_Commands    = ζ(() => sno_Command) + FENCE(ζ(() => sno_Commands) | ε());
+        static readonly PATTERN sno_Command     = nInc()
+                                                + FENCE( ζ(() => sno_Comment) % (v => _thx = v) + Shift("comment", () => _thx)
+                                                         + Reduce("Comment", 1)
+                                                         + σ(nl)
+                                                       | ζ(() => sno_Control) % (v => _thx = v) + Shift("control", () => _thx)
+                                                         + Reduce("Control", 1)
+                                                         + (σ(nl) | σ(";"))
+                                                       | ζ(() => sno_Stmt) + Reduce("Stmt", 7) + (σ(nl) | σ(";"))
+                                                       );
+        static readonly PATTERN sno_Parse       = nPush() + ARBNO(ζ(() => sno_Command)) + Reduce("Parse", n => n) + nPop();
+        static readonly PATTERN sno_Compiland   = nPush()
+                                                + ARBNO(ζ(() => sno_Command))
+                                                + Reduce("Parse", n => n)
+                                                + ( icase("END") + (σ(" ") + BREAK(nl) + σ(nl) | σ(nl)) + ARBNO(BREAK(nl) + σ(nl))
+                                                  | ε()
+                                                  )
+                                                + nPop();
+        static readonly PATTERN sno_Program     = POS(0) + ζ(() => sno_Compiland) + Pop(t => _tree = t) + RPOS(0);
+/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
+        static readonly string src              = File.ReadAllText("roman.inc");
+        static readonly bool parseSucceeded     = Engine.FULLMATCH(src, sno_Program) != null;
+/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
+        static IEnumerable<List<object>> Commands() { if (_tree != null) for (int i = 1; i < _tree.Count; i++) if (_tree[i] is List<object> cmd) yield return cmd; }
+        static bool HasCommand(string tag) { foreach (var cmd in Commands()) if (cmd.Count > 0 && cmd[0] is string t && t == tag) return true; return false; }
 /*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
         static string PrettyPrint(object? node, int indent = 0) {
             var sb = new StringBuilder();
@@ -165,7 +263,9 @@ namespace SNOBOL4.Tests {
             if (node is List<object> list) {
                 if (list.Count == 0) { sb.Append(pad + "[]"); return sb.ToString(); }
                 var tag = list[0]?.ToString() ?? "?";
-                if (list.Count == 2 && list[1] is string) {
+                if (list.Count == 1) {
+                    sb.Append($"{pad}[{tag}]");
+                } else if (list.Count == 2 && list[1] is string) {
                     sb.Append($"{pad}[{tag}, \"{list[1]}\"]");
                 } else {
                     sb.AppendLine($"{pad}[{tag}");
@@ -178,25 +278,20 @@ namespace SNOBOL4.Tests {
             return sb.ToString();
         }
 /*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
-        [Fact] public void parse_roman_inc() {
-            string src = File.ReadAllText("roman.inc");
-            var ctx = new Ctx();
-            var grammar = BuildGrammar(ctx);
-            var result = Engine.SEARCH(src, grammar.Compiland!);
-            Assert.True(result != null, "Compiland pattern did not match roman.inc");
-            Assert.NotNull(ctx.tree);
+        [Fact] public void parse_roman_inc_succeeds() => Assert.True(parseSucceeded, "Compiland pattern did not match roman.inc");
+        [Fact] public void parse_tree_root_is_Parse() => Assert.Equal("Parse", _tree![0]);
+        [Fact] public void parse_tree_has_commands() => Assert.True(_tree!.Count > 1, "Parse tree has no commands");
+        [Fact] public void parse_tree_has_Comment() => Assert.True(HasCommand("Comment"), "Expected at least one Comment node");
+        [Fact] public void parse_tree_has_Stmt() => Assert.True(HasCommand("Stmt"), "Expected at least one Stmt node");
+/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
+        [Fact] public void parse_every_Stmt_has_7_children() {
+            foreach (var cmd in Commands()) if (cmd[0] is string t && t == "Stmt") Assert.Equal(8, cmd.Count);
+        }
+/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
+        [Fact] public void parse_tree_prints() {
             _out.WriteLine("=== SNOBOL4 Parse Tree for roman.inc ===");
-            _out.WriteLine(PrettyPrint(ctx.tree));
-            var tree = ctx.tree!;
-            Assert.Equal("Parse", tree[0]);
-            Assert.True(tree.Count > 1, "Parse tree has no commands");
-            bool hasStmt = false;
-            bool hasComment = false;
-            for (int i = 1; i < tree.Count; i++) {
-                if (tree[i] is List<object> cmd) { if (cmd.Count > 0 && cmd[0] is string tag) { if (tag == "Stmt") hasStmt = true; if (tag == "Comment") hasComment = true; } }
-            }
-            Assert.True(hasComment, "Expected at least one Comment node");
-            Assert.True(hasStmt, "Expected at least one Stmt node");
+            _out.WriteLine(PrettyPrint(_tree));
+            Assert.NotNull(_tree);
         }
     }
 }

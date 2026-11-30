@@ -58,17 +58,23 @@ namespace SNOBOL4 {
         readonly string _tag;
         readonly Func<object>? _dynTag;
         readonly int _x;
+        readonly Func<int, int?>? _nf;
         static readonly HashSet<string> _transparent = new() { "Σ", "Π", "snoExprList", "|", ".." };
         public _Reduce(string tag, int x = -1) { _tag = tag; _dynTag = null; _x = x; }
         public _Reduce(Func<object> dynTag, int x = -1) { _tag = ""; _dynTag = dynTag; _x = x; }
+        public _Reduce(string tag, Func<int, int?> nf) { _tag = tag; _dynTag = null; _x = -1; _nf = nf; }
         public override IEnumerable<Slice> γ() {
             var st = Ϣ.Top;
             var tag = _tag;
             var dynTag = _dynTag;
             var x = _x;
+            var nf = _nf;
             Action act = () => {
                 string resolvedTag = dynTag != null ? (dynTag()?.ToString() ?? "") : tag;
-                int n = (x == -1) ? (st.itop >= 0 ? st.istack[st.itop] : 0) : x;
+                int top = st.itop >= 0 ? st.istack[st.itop] : 0;
+                int? nn = nf != null ? nf(top) : (x == -1 ? top : x);
+                if (nn == null) return;
+                int n = nn.Value;
                 if (n == 0 && resolvedTag == "Σ") { st.vstack.Add(new List<object> { "ε" }); return; }
                 if (n == 1 && _transparent.Contains(resolvedTag)) return;
                 var node = new List<object> { resolvedTag };
