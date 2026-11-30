@@ -14,6 +14,14 @@ full multi-project .NET 8 library.
 - **Docs:** README and `.csx` examples updated for .NET 10 (`net10.0`
   output path); `hello.csx` `#r` path made script-relative like the others
 - **New:** `CLAUDE.md` — guidance for Claude Code
+- **Engine:** `Reduce(string tag, Func<int, int?> n)` — child count computed
+  at commit from the counter top; `null` means no reduction (SNOBOL4
+  `Reduce(t, *(GT(nTop(),1) nTop()))` and `nTop() + 1` forms)
+- **Tests:** `Tests_RE_Grammar`, `Tests_CLAWS`, `Tests_TreeBank` and
+  `Tests_Snobol4Parser` rewritten as `static readonly` pattern fields
+  and one big match, translated from the SNOBOL4 demos; the parser now
+  follows `beauty.sno` pattern for pattern; 270 tests passing
+- **Style:** all C# reflowed to 200 columns, no comments, no blank lines
 
 ---
 
