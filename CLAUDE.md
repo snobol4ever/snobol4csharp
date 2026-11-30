@@ -12,7 +12,7 @@ Both projects target **net10.0**. The `.csx` examples `#r` the Debug build (`src
 
 ```bash
 dotnet build SNOBOL4csharp.sln                 # build library + tests
-dotnet test tests/SNOBOL4.Tests                # full suite (287 tests, ~2s)
+dotnet test tests/SNOBOL4.Tests                # full suite (314 tests, ~2s)
 dotnet test tests/SNOBOL4.Tests --filter "FullyQualifiedName~Tests_Arbno"          # one class
 dotnet test tests/SNOBOL4.Tests --filter "FullyQualifiedName~Tests_Porter.<Method>" # one test
 dotnet pack src/SNOBOL4 -c Release             # NuGet package (version in SNOBOL4.csproj)

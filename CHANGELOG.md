@@ -22,7 +22,8 @@ full multi-project .NET 8 library.
   and one big match, translated from the SNOBOL4 demos; the parser now
   follows `beauty.sno` pattern for pattern; `Tests_JSON` translates
   `json.sno` and checks `citm_catalog.json` and `twitter.json` against the
-  spitbol counts; 287 tests passing
+  spitbol counts; `Tests_Porter` translates `porter.sno` (rule patterns
+  p1a–p5b, Λ guards, λ targets); 314 tests passing
 - **Style:** all C# reflowed to 200 columns, no comments, no blank lines
 
 ---

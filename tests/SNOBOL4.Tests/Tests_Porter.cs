@@ -1,139 +1,223 @@
-using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Collections.Generic;
 using SNOBOL4;
 using static SNOBOL4.S4;
 using Xunit;
 namespace SNOBOL4.Tests {
     public class Tests_Porter : TestBase {
-        const string vowels = "aeiou";
-        static bool Cons(string s, int i) { if (s[i] == 'y') return i == 0 || !Cons(s, i - 1); return !vowels.Contains(s[i]); }
+        const string VOWELS = "aeiou";
+        static string _stem = "";
+        static string? _target = null;
 /*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
-        static int M(string s) {
-            if (s.Length == 0) return 0;
-            int n = 0, i = 0, len = s.Length;
-            while (i < len && Cons(s,i)) i++;
-            if (i >= len) return 0;
-            i++;
-            while (true) { while (i < len && !Cons(s,i)) i++; if (i >= len) return n; i++; n++; while (i < len && Cons(s,i)) i++; if (i >= len) return n; i++; }
+        static bool cons(int i) { char c = _stem[i]; if (VOWELS.Contains(c)) return false; if (c != 'y') return true; return i == 0 || !cons(i - 1); }
+        static bool vowelinstem() { for (int i = 0; i < _stem.Length; i++) if (!cons(i)) return true; return false; }
+        static bool doublec(int j) => j >= 1 && _stem[j] == _stem[j - 1] && cons(j);
+        static bool cvc(int i) => i >= 2 && cons(i) && !cons(i - 1) && cons(i - 2) && !"wxy".Contains(_stem[i]);
+/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
+        static int m() {
+            int L = _stem.Length, i = 0, n = 0;
+            while (i < L && cons(i)) i++;
+            while (i < L) {
+                while (i < L && !cons(i)) i++;
+                if (i == L) return n;
+                n++;
+                while (i < L && cons(i)) i++;
+            }
+            return n;
         }
 /*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
-        static bool VowelInStem(string s) => Enumerable.Range(0, s.Length).Any(i => !Cons(s, i));
-        static bool DoubleC(string s, int j) => j >= 1 && s[j] == s[j-1] && Cons(s, j);
-        static bool CVC(string s, int i) { if (i < 2 || !Cons(s,i) || !Cons(s,i-2) || Cons(s,i-1)) return false; return !"wxy".Contains(s[i]); }
-        static (string stem, string target) Step1b_eed(string stem) => (stem, M(stem) > 0 ? "ee" : "eed");
+        static int m_of(string s) { var save = _stem; _stem = s; var r = m(); _stem = save; return r; }
 /*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
-        static (string stem, string target) Step1ab_cleanup(string stem) {
-            if (stem.EndsWith("at") || stem.EndsWith("bl") || stem.EndsWith("iz")) return (stem, "e");
-            if (stem.Length >= 2 && DoubleC(stem, stem.Length-1) && !"lsz".Contains(stem[^1])) return (stem[..^1], "");
-            if (M(stem) == 1 && CVC(stem, stem.Length-1)) return (stem, "e");
-            return (stem, "");
+        static readonly PATTERN g_vis           = Λ(vowelinstem);
+        static readonly PATTERN g_m_gt_0        = Λ(() => m() > 0);
+        static readonly PATTERN g_m_gt_1        = Λ(() => m() > 1);
+        static readonly PATTERN g_m_eq_1        = Λ(() => m() == 1);
+        static readonly PATTERN g_not_cvc_last  = Λ(() => !cvc(_stem.Length - 1));
+        static readonly PATTERN g_stem_not_m    = Λ(() => _stem[^1] != 'm');
+        static readonly PATTERN g_stem_last_st  = Λ(() => "st".Contains(_stem[^1]));
+        static readonly PATTERN g_m_ll_gt_1     = Λ(() => m_of(_stem + "ll") > 1);
+        static PATTERN target(string t) => λ(() => _target = t);
+/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
+        static readonly PATTERN a_s1_P          = RTAB(2) + (σ("at") | σ("bl") | σ("iz")) + RPOS(0);
+        static void a_s1ab_cleanup() {
+            int L = _stem.Length;
+            if (Engine.SEARCH(_stem, a_s1_P) != null) _target = "e";
+            else if (doublec(L - 1) && !"lsz".Contains(_stem[L - 1])) { _stem = _stem[..^1]; _target = ""; }
+            else if (m() == 1 && cvc(L - 1)) _target = "e";
+            else _target = "";
         }
 /*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
-        static string? RunStep(string token, PATTERN pattern) { string capturedStem = ""; string? capturedTarget = null; return null; }
+        static readonly PATTERN p1a             = POS(0)
+                                                + ( RTAB(4) * (v => _stem = v) + σ("sses") + target("ss")
+                                                  | RTAB(3) * (v => _stem = v) + σ("ies")  + target("i")
+                                                  | RTAB(2) * (v => _stem = v) + σ("ss")   + target("ss")
+                                                  | RTAB(1) * (v => _stem = v) + σ("s")    + target("")
+                                                  )
+                                                + RPOS(0);
 /*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
-        static string? TryStep(string token, Func<Box, PATTERN> makePattern) {
-            var box = new Box();
-            var pat = makePattern(box);
-            if (Engine.SEARCH(token, pat) != null && box.Target != null) return box.Stem + box.Target;
-            return null;
-        }
+        static readonly PATTERN p1b             = POS(0)
+                                                + ( RTAB(3) * (v => _stem = v) + σ("eed") + (g_m_gt_0 + target("ee") | ε())
+                                                  | RTAB(2) * (v => _stem = v) + σ("ed")  + g_vis + λ(a_s1ab_cleanup)
+                                                  | RTAB(3) * (v => _stem = v) + σ("ing") + g_vis + λ(a_s1ab_cleanup)
+                                                  )
+                                                + RPOS(0);
 /*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
-        class Box { public string Stem = ""; public string? Target = null; }
+        static readonly PATTERN p1c             = POS(0)
+                                                + ( RTAB(1) * (v => _stem = v) + σ("y") + g_vis + target("i")
+                                                  )
+                                                + RPOS(0);
 /*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
-        static Func<Box, PATTERN> MakeP1a() => b => POS(0) +
-            ( RTAB(4) * (v=>b.Stem=v) + σ("sses") + λ(()=>b.Target="ss") | RTAB(3) * (v=>b.Stem=v) + σ("ies") + λ(()=>b.Target="i") | RTAB(2) * (v=>b.Stem=v) + σ("ss") + λ(()=>b.Target="ss") |
-                RTAB(1) * (v=>b.Stem=v) + σ("s") + λ(()=>b.Target="") ) +
-            RPOS(0);
+        static readonly PATTERN p2              = POS(0)
+                                                + ( RTAB(7) * (v => _stem = v) + σ("ational") + g_m_gt_0 + target("ate")
+                                                  | RTAB(6) * (v => _stem = v) + σ("tional")  + g_m_gt_0 + target("tion")
+                                                  | RTAB(4) * (v => _stem = v) + σ("enci")    + g_m_gt_0 + target("ence")
+                                                  | RTAB(4) * (v => _stem = v) + σ("anci")    + g_m_gt_0 + target("ance")
+                                                  | RTAB(4) * (v => _stem = v) + σ("izer")    + g_m_gt_0 + target("ize")
+                                                  | RTAB(3) * (v => _stem = v) + σ("bli")     + g_m_gt_0 + target("ble")
+                                                  | RTAB(4) * (v => _stem = v) + σ("alli")    + g_m_gt_0 + target("al")
+                                                  | RTAB(5) * (v => _stem = v) + σ("entli")   + g_m_gt_0 + target("ent")
+                                                  | RTAB(3) * (v => _stem = v) + σ("eli")     + g_m_gt_0 + target("e")
+                                                  | RTAB(5) * (v => _stem = v) + σ("ousli")   + g_m_gt_0 + target("ous")
+                                                  | RTAB(7) * (v => _stem = v) + σ("ization") + g_m_gt_0 + target("ize")
+                                                  | RTAB(5) * (v => _stem = v) + σ("ation")   + g_m_gt_0 + target("ate")
+                                                  | RTAB(4) * (v => _stem = v) + σ("ator")    + g_m_gt_0 + target("ate")
+                                                  | RTAB(5) * (v => _stem = v) + σ("alism")   + g_m_gt_0 + target("al")
+                                                  | RTAB(7) * (v => _stem = v) + σ("iveness") + g_m_gt_0 + target("ive")
+                                                  | RTAB(7) * (v => _stem = v) + σ("fulness") + g_m_gt_0 + target("ful")
+                                                  | RTAB(7) * (v => _stem = v) + σ("ousness") + g_m_gt_0 + target("ous")
+                                                  | RTAB(5) * (v => _stem = v) + σ("aliti")   + g_m_gt_0 + target("al")
+                                                  | RTAB(5) * (v => _stem = v) + σ("iviti")   + g_m_gt_0 + target("ive")
+                                                  | RTAB(6) * (v => _stem = v) + σ("biliti")  + g_m_gt_0 + target("ble")
+                                                  | RTAB(4) * (v => _stem = v) + σ("logi")    + g_m_gt_0 + target("log")
+                                                  )
+                                                + RPOS(0);
 /*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
-        static Func<Box, PATTERN> MakeP1b() => b => POS(0) + ( RTAB(3) * (v=>b.Stem=v) + σ("eed") + λ(() => {
-            var r=Step1b_eed(b.Stem);
-            b.Stem=r.stem;
-            b.Target=r.target;
-        }) | RTAB(2) * (v=>b.Stem=v) + σ("ed") + Λ(() => VowelInStem(b.Stem)) + λ(() => {
-            var r=Step1ab_cleanup(b.Stem);
-            b.Stem=r.stem;
-            b.Target=r.target;
-        }) | RTAB(3) * (v=>b.Stem=v) + σ("ing") + Λ(() => VowelInStem(b.Stem)) + λ(() => {
-            var r=Step1ab_cleanup(b.Stem);
-            b.Stem=r.stem;
-            b.Target=r.target;
-        }) ) + RPOS(0);
+        static readonly PATTERN p3              = POS(0)
+                                                + ( RTAB(5) * (v => _stem = v) + σ("icate") + g_m_gt_0 + target("ic")
+                                                  | RTAB(5) * (v => _stem = v) + σ("ative") + g_m_gt_0 + target("")
+                                                  | RTAB(5) * (v => _stem = v) + σ("alize") + g_m_gt_0 + target("al")
+                                                  | RTAB(5) * (v => _stem = v) + σ("iciti") + g_m_gt_0 + target("ic")
+                                                  | RTAB(4) * (v => _stem = v) + σ("ical")  + g_m_gt_0 + target("ic")
+                                                  | RTAB(3) * (v => _stem = v) + σ("ful")   + g_m_gt_0 + target("")
+                                                  | RTAB(4) * (v => _stem = v) + σ("ness")  + g_m_gt_0 + target("")
+                                                  )
+                                                + RPOS(0);
 /*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
-        static Func<Box, PATTERN> MakeP1c() => b => POS(0) + ( RTAB(1) * (v=>b.Stem=v) + σ("y") + Λ(() => VowelInStem(b.Stem)) + λ(()=>b.Target="i") ) + RPOS(0);
+        static readonly PATTERN p4              = POS(0)
+                                                + ( RTAB(2) * (v => _stem = v) + σ("al")    + g_m_gt_1 + target("")
+                                                  | RTAB(4) * (v => _stem = v) + σ("ance")  + g_m_gt_1 + target("")
+                                                  | RTAB(4) * (v => _stem = v) + σ("ence")  + g_m_gt_1 + target("")
+                                                  | RTAB(2) * (v => _stem = v) + σ("er")    + g_m_gt_1 + target("")
+                                                  | RTAB(2) * (v => _stem = v) + σ("ic")    + g_m_gt_1 + target("")
+                                                  | RTAB(4) * (v => _stem = v) + σ("able")  + g_m_gt_1 + target("")
+                                                  | RTAB(4) * (v => _stem = v) + σ("ible")  + g_m_gt_1 + target("")
+                                                  | RTAB(3) * (v => _stem = v) + σ("ant")   + g_m_gt_1 + target("")
+                                                  | RTAB(5) * (v => _stem = v) + σ("ement") + g_m_gt_1 + target("")
+                                                  | RTAB(4) * (v => _stem = v) + σ("ment")  + g_m_gt_1 + target("")
+                                                  | RTAB(3) * (v => _stem = v) + σ("ent")   + g_m_gt_1 + g_stem_not_m + target("")
+                                                  | RTAB(3) * (v => _stem = v) + σ("ion")   + g_m_gt_1 + g_stem_last_st + target("")
+                                                  | RTAB(2) * (v => _stem = v) + σ("ou")    + g_m_gt_1 + target("")
+                                                  | RTAB(3) * (v => _stem = v) + σ("ism")   + g_m_gt_1 + target("")
+                                                  | RTAB(3) * (v => _stem = v) + σ("ate")   + g_m_gt_1 + target("")
+                                                  | RTAB(3) * (v => _stem = v) + σ("iti")   + g_m_gt_1 + target("")
+                                                  | RTAB(3) * (v => _stem = v) + σ("ous")   + g_m_gt_1 + target("")
+                                                  | RTAB(3) * (v => _stem = v) + σ("ive")   + g_m_gt_1 + target("")
+                                                  | RTAB(3) * (v => _stem = v) + σ("ize")   + g_m_gt_1 + target("")
+                                                  )
+                                                + RPOS(0);
 /*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
-        static Func<Box, PATTERN> MakeP2() => b => POS(0) +
-            ( RTAB(7) * (v=>b.Stem=v) + σ("ational") + Λ(()=>M(b.Stem)>0) + λ(()=>b.Target="ate") | RTAB(6) * (v=>b.Stem=v) + σ("tional") + Λ(()=>M(b.Stem)>0) + λ(()=>b.Target="tion") |
-                RTAB(4) * (v=>b.Stem=v) + σ("enci") + Λ(()=>M(b.Stem)>0) + λ(()=>b.Target="ence") | RTAB(4) * (v=>b.Stem=v) + σ("anci") + Λ(()=>M(b.Stem)>0) + λ(()=>b.Target="ance") | RTAB(4) *
-                (v=>b.Stem=v) + σ("izer") + Λ(()=>M(b.Stem)>0) + λ(()=>b.Target="ize") | RTAB(3) * (v=>b.Stem=v) + σ("bli") + Λ(()=>M(b.Stem)>0) + λ(()=>b.Target="ble") | RTAB(4) *
-                (v=>b.Stem=v) + σ("alli") + Λ(()=>M(b.Stem)>0) + λ(()=>b.Target="al") | RTAB(5) * (v=>b.Stem=v) + σ("entli") + Λ(()=>M(b.Stem)>0) + λ(()=>b.Target="ent") | RTAB(3) *
-                (v=>b.Stem=v) + σ("eli") + Λ(()=>M(b.Stem)>0) + λ(()=>b.Target="e") | RTAB(5) * (v=>b.Stem=v) + σ("ousli") + Λ(()=>M(b.Stem)>0) + λ(()=>b.Target="ous") | RTAB(7) *
-                (v=>b.Stem=v) + σ("ization") + Λ(()=>M(b.Stem)>0) + λ(()=>b.Target="ize") | RTAB(5) * (v=>b.Stem=v) + σ("ation") + Λ(()=>M(b.Stem)>0) + λ(()=>b.Target="ate") | RTAB(4) *
-                (v=>b.Stem=v) + σ("ator") + Λ(()=>M(b.Stem)>0) + λ(()=>b.Target="ate") | RTAB(5) * (v=>b.Stem=v) + σ("alism") + Λ(()=>M(b.Stem)>0) + λ(()=>b.Target="al") | RTAB(7) *
-                (v=>b.Stem=v) + σ("iveness") + Λ(()=>M(b.Stem)>0) + λ(()=>b.Target="ive") | RTAB(7) * (v=>b.Stem=v) + σ("fulness") + Λ(()=>M(b.Stem)>0) + λ(()=>b.Target="ful") | RTAB(7) *
-                (v=>b.Stem=v) + σ("ousness") + Λ(()=>M(b.Stem)>0) + λ(()=>b.Target="ous") | RTAB(5) * (v=>b.Stem=v) + σ("aliti") + Λ(()=>M(b.Stem)>0) + λ(()=>b.Target="al") | RTAB(5) *
-                (v=>b.Stem=v) + σ("iviti") + Λ(()=>M(b.Stem)>0) + λ(()=>b.Target="ive") | RTAB(6) * (v=>b.Stem=v) + σ("biliti") + Λ(()=>M(b.Stem)>0) + λ(()=>b.Target="ble") | RTAB(4) *
-                (v=>b.Stem=v) + σ("logi") + Λ(()=>M(b.Stem)>0) + λ(()=>b.Target="log") ) +
-            RPOS(0);
+        static readonly PATTERN p5a             = POS(0)
+                                                + ( RTAB(1) * (v => _stem = v) + σ("e")
+                                                    + ( g_m_gt_1
+                                                      | g_m_eq_1 + g_not_cvc_last
+                                                      )
+                                                    + target("")
+                                                  )
+                                                + RPOS(0);
 /*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
-        static Func<Box, PATTERN> MakeP3() => b => POS(0) +
-            ( RTAB(5) * (v=>b.Stem=v) + σ("icate") + Λ(()=>M(b.Stem)>0) + λ(()=>b.Target="ic") | RTAB(5) * (v=>b.Stem=v) + σ("ative") + Λ(()=>M(b.Stem)>0) + λ(()=>b.Target="") | RTAB(5) *
-                (v=>b.Stem=v) + σ("alize") + Λ(()=>M(b.Stem)>0) + λ(()=>b.Target="al") | RTAB(5) * (v=>b.Stem=v) + σ("iciti") + Λ(()=>M(b.Stem)>0) + λ(()=>b.Target="ic") | RTAB(4) *
-                (v=>b.Stem=v) + σ("ical") + Λ(()=>M(b.Stem)>0) + λ(()=>b.Target="ic") | RTAB(3) * (v=>b.Stem=v) + σ("ful") + Λ(()=>M(b.Stem)>0) + λ(()=>b.Target="") | RTAB(4) * (v=>b.Stem=v) +
-                σ("ness") + Λ(()=>M(b.Stem)>0) + λ(()=>b.Target="") ) +
-            RPOS(0);
+        static readonly PATTERN p5b             = POS(0)
+                                                + ( RTAB(2) * (v => _stem = v) + σ("ll") + g_m_ll_gt_1 + target("l")
+                                                  )
+                                                + RPOS(0);
 /*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
-        static Func<Box, PATTERN> MakeP4() => b => {
-            void Check() { b.Target = M(b.Stem) > 1 ? "" : null; }
-            void IonCheck() { b.Target = M(b.Stem) > 1 && "st".Contains(b.Stem[^1]) ? "" : null; }
-            return POS(0) +
-                ( RTAB(2) * (v=>b.Stem=v) + σ("al") + λ(Check) | RTAB(4) * (v=>b.Stem=v) + σ("ance") + λ(Check) | RTAB(4) * (v=>b.Stem=v) + σ("ence") + λ(Check) | RTAB(2) * (v=>b.Stem=v) +
-                    σ("er") + λ(Check) | RTAB(2) * (v=>b.Stem=v) + σ("ic") + λ(Check) | RTAB(4) * (v=>b.Stem=v) + σ("able") + λ(Check) | RTAB(4) * (v=>b.Stem=v) + σ("ible") + λ(Check) |
-                    RTAB(3) * (v=>b.Stem=v) + σ("ant") + λ(Check) | RTAB(5) * (v=>b.Stem=v) + σ("ement") + λ(Check) | RTAB(4) * (v=>b.Stem=v) + σ("ment") + λ(Check) | RTAB(3) * (v=>b.Stem=v) +
-                    σ("ent") + λ(Check) | RTAB(3) * (v=>b.Stem=v) + σ("ion") + λ(IonCheck) | RTAB(2) * (v=>b.Stem=v) + σ("ou") + λ(Check) | RTAB(3) * (v=>b.Stem=v) + σ("ism") + λ(Check) |
-                    RTAB(3) * (v=>b.Stem=v) + σ("ate") + λ(Check) | RTAB(3) * (v=>b.Stem=v) + σ("iti") + λ(Check) | RTAB(3) * (v=>b.Stem=v) + σ("ous") + λ(Check) | RTAB(3) * (v=>b.Stem=v) +
-                    σ("ive") + λ(Check) | RTAB(3) * (v=>b.Stem=v) + σ("ize") + λ(Check) ) +
-                RPOS(0);
-        };
-/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
-        static Func<Box, PATTERN> MakeP5a() => b => POS(0) + RTAB(1) * (v=>b.Stem=v) + σ("e") + ( Λ(() => M(b.Stem) > 1) | Λ(() => M(b.Stem) == 1) + Λ(() => !CVC(b.Stem, b.Stem.Length-1)) ) +
-            λ(()=>b.Target="") + RPOS(0);
-/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
-        static Func<Box, PATTERN> MakeP5b() => b => POS(0) + RTAB(2) * (v=>b.Stem=v) + σ("ll") + Λ(() => { var s = b.Stem + "ll"; return M(s) > 1; }) + λ(()=>b.Target="l") + RPOS(0);
-        static readonly Func<Box, PATTERN>[] pipeline = { MakeP1a(), MakeP1b(), MakeP1c(), MakeP2(), MakeP3(), MakeP4(), MakeP5a(), MakeP5b() };
-/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
-        public static string PorterStem(string word) {
-            if (word.Length <= 2) return word.ToLower();
-            string token = word.ToLower();
-            foreach (var make in pipeline) { var result = TryStep(token, make); if (result != null) token = result; }
+        static readonly PATTERN[] steps         = { p1a, p1b, p1c, p2, p3, p4, p5a, p5b };
+        static string stemmer(string token) {
+            if (token.Length <= 2) return token;
+            token = token.ToLowerInvariant();
+            foreach (var p in steps) { _target = null; if (Engine.SEARCH(token, p) != null && _target != null) token = _stem + _target; }
             return token;
         }
 /*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
-        [Theory] [InlineData("abandoned", "abandon")] [InlineData("abandonment", "abandon")] [InlineData("absorbency", "absorb")] [InlineData("absorbent", "absorb")]
-            [InlineData("marketing", "market")] [InlineData("markets", "market")] [InlineData("university", "univers")] [InlineData("universe", "univers")] [InlineData("volume", "volum")]
-            [InlineData("volumes", "volum")] [InlineData("running", "run")] [InlineData("taxing", "tax")] [InlineData("hopeful", "hope")] [InlineData("goodness", "good")]
-            [InlineData("troubled", "troubl")] [InlineData("electrically","electr")] [InlineData("aged", "ag")] [InlineData("aweary", "aweari")] [InlineData("baying", "bai")]
-            [InlineData("beds", "bed")] [InlineData("a", "a")] [InlineData("by", "by")] public void spot_check(string word, string expected) => Assert.Equal(expected, PorterStem(word));
+        [Theory]
+            [InlineData("tr", 0)]
+            [InlineData("ee", 0)]
+            [InlineData("tree", 0)]
+            [InlineData("y", 0)]
+            [InlineData("by", 0)]
+            [InlineData("trouble", 1)]
+            [InlineData("oats", 1)]
+            [InlineData("trees", 1)]
+            [InlineData("ivy", 1)]
+            [InlineData("troubles", 2)]
+            [InlineData("private", 2)]
+            [InlineData("oaten", 2)]
+            [InlineData("orrery", 2)]
+            public void measure(string s, int expected) => Assert.Equal(expected, m_of(s));
+/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
+        [Theory]
+            [InlineData("caresses", "caress")]
+            [InlineData("ponies", "poni")]
+            [InlineData("cats", "cat")]
+            [InlineData("feed", "feed")]
+            [InlineData("agreed", "agre")]
+            [InlineData("plastered", "plaster")]
+            [InlineData("motoring", "motor")]
+            [InlineData("sing", "sing")]
+            [InlineData("hopping", "hop")]
+            [InlineData("falling", "fall")]
+            [InlineData("filing", "file")]
+            [InlineData("happy", "happi")]
+            [InlineData("relational", "relat")]
+            [InlineData("adjustment", "adjust")]
+            [InlineData("abandoned", "abandon")]
+            [InlineData("abandonment", "abandon")]
+            [InlineData("absorbency", "absorb")]
+            [InlineData("absorbent", "absorb")]
+            [InlineData("marketing", "market")]
+            [InlineData("markets", "market")]
+            [InlineData("university", "univers")]
+            [InlineData("universe", "univers")]
+            [InlineData("volume", "volum")]
+            [InlineData("volumes", "volum")]
+            [InlineData("running", "run")]
+            [InlineData("taxing", "tax")]
+            [InlineData("hopeful", "hope")]
+            [InlineData("goodness", "good")]
+            [InlineData("troubled", "troubl")]
+            [InlineData("electrically", "electr")]
+            [InlineData("aged", "ag")]
+            [InlineData("aweary", "aweari")]
+            [InlineData("baying", "bai")]
+            [InlineData("beds", "bed")]
+            [InlineData("a", "a")]
+            [InlineData("by", "by")]
+            public void spot_check(string word, string expected) => Assert.Equal(expected, stemmer(word));
 /*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
         [Fact] public void corpus_all_23531_words() {
             var words = File.ReadAllLines("porter_voc.txt");
             var expected = File.ReadAllLines("porter_output.txt");
             Assert.Equal(words.Length, expected.Length);
             var failures = new List<string>();
-            for (int i = 0; i < words.Length; i++) { var got = PorterStem(words[i]); if (got != expected[i]) failures.Add($"  [{i+1}] \"{words[i]}\" → \"{got}\" (expected \"{expected[i]}\")"); }
-            if (failures.Count > 0) {
-                var sample = failures.Take(20);
-                Assert.Fail( $"{failures.Count} of {words.Length} stems incorrect " + $"(first {sample.Count()}):\n" + string.Join("\n", sample));
-            }
+            for (int i = 0; i < words.Length; i++) { var got = stemmer(words[i]); if (got != expected[i]) failures.Add($"  [{i + 1}] \"{words[i]}\" → \"{got}\" (expected \"{expected[i]}\")"); }
+            Assert.True(failures.Count == 0, $"{failures.Count} of {words.Length} stems incorrect:\n" + string.Join("\n", failures.Take(20)));
         }
 /*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
         [Fact] public void corpus_stats() {
             var words = File.ReadAllLines("porter_voc.txt");
             var expected = File.ReadAllLines("porter_output.txt");
-            int changed = words.Zip(expected).Count(p => p.First != p.Second);
             Assert.Equal(23531, words.Length);
-            Assert.Equal(14402, changed);
+            Assert.Equal(14402, words.Zip(expected).Count(p => p.First != p.Second));
         }
     }
 }
