@@ -43,7 +43,6 @@ namespace SNOBOL4 {
         public _Shift() { _tag = ""; _val = null; }
         public _Shift(string tag) { _tag = tag; _val = null; }
         public _Shift(string tag, Func<object> val) { _tag = tag; _val = val; }
-/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
         public override IEnumerable<Slice> γ() {
             var st = Ϣ.Top;
             var tag = _tag;
@@ -62,7 +61,6 @@ namespace SNOBOL4 {
         static readonly HashSet<string> _transparent = new() { "Σ", "Π", "snoExprList", "|", ".." };
         public _Reduce(string tag, int x = -1) { _tag = tag; _dynTag = null; _x = x; }
         public _Reduce(Func<object> dynTag, int x = -1) { _tag = ""; _dynTag = dynTag; _x = x; }
-/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
         public override IEnumerable<Slice> γ() {
             var st = Ϣ.Top;
             var tag = _tag;
@@ -89,7 +87,6 @@ namespace SNOBOL4 {
     public sealed class _Pop : PATTERN {
         readonly Action<List<object>> _set;
         public _Pop(Action<List<object>> set) { _set = set; }
-/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
         public override IEnumerable<Slice> γ() {
             var st = Ϣ.Top;
             var set = _set;

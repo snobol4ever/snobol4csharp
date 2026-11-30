@@ -11,7 +11,6 @@ namespace SNOBOL4 {
         readonly string _pat;
         readonly Action<string,string> _on;
         public _Φ(string p, Action<string,string> on) { _pat = p; _on = on; }
-/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
         public override IEnumerable<Slice> γ() {
             var st = Ϣ.Top;
             var m = RxCache.Get(_pat).Match(st.subject, st.pos);
@@ -29,7 +28,6 @@ namespace SNOBOL4 {
         readonly string _pat;
         readonly Action<string,string> _on;
         public _φ(string p, Action<string,string> on) { _pat = p; _on = on; }
-/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
         public override IEnumerable<Slice> γ() {
             var st = Ϣ.Top;
             var m = RxCache.Get(_pat).Match(st.subject, st.pos);
@@ -49,3 +47,4 @@ namespace SNOBOL4 {
         }
     }
 }
+/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/

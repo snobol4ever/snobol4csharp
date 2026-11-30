@@ -12,7 +12,6 @@ namespace SNOBOL4 {
         readonly PATTERN _P;
         readonly Action<string> _set;
         public _δ(PATTERN p, Action<string> set) { _P = p; _set = set; }
-/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
         public override IEnumerable<Slice> γ() {
             var st = Ϣ.Top;
             foreach (var sl in _P.γ()) {
@@ -35,7 +34,6 @@ namespace SNOBOL4 {
     public sealed class _θ : PATTERN {
         readonly Action<int> _set;
         public _θ(Action<int> set) { _set = set; }
-/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
         public override IEnumerable<Slice> γ() {
             var st = Ϣ.Top;
             var pos = st.pos;
