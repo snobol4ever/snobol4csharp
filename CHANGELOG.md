@@ -24,7 +24,8 @@ full multi-project .NET 8 library.
   `json.sno` and checks `citm_catalog.json` and `twitter.json` against the
   spitbol counts; `Tests_Porter` translates `porter.sno` (rule patterns
   p1a–p5b, Λ guards, λ targets); `Tests_01` follows SNOBOL4python's
-  `test_01.py` with immediate captures and `$ OUTPUT` traces; 328 tests passing
+  `test_01.py` with immediate captures and `$ OUTPUT` traces; `Tests_Arbno`
+  follows `test_arbno.py`, including the traced `PAIRS` pattern; 333 tests passing
 - **Style:** all C# reflowed to 200 columns, no comments, no blank lines
 
 ---

@@ -319,7 +319,7 @@ A `Slice` carries `.Start`, `.Stop`, `.Length`, and `.Of(subject)`.
 
 ## Status
 
-All 328 xUnit tests passing, including `Tests_JSON.cs`.
+All 333 xUnit tests passing, including `Tests_JSON.cs`.
 
 ---
 
