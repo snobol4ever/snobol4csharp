@@ -23,6 +23,8 @@
     <Content Include="porter_voc.txt"     CopyToOutputDirectory="PreserveNewest" />
     <Content Include="porter_output.txt"  CopyToOutputDirectory="PreserveNewest" />
     <Content Include="roman.inc"          CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="citm_catalog.json"  CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="twitter.json"       CopyToOutputDirectory="PreserveNewest" />
     <Content Include="xunit.runner.json"  CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

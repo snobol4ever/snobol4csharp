@@ -20,7 +20,9 @@ full multi-project .NET 8 library.
 - **Tests:** `Tests_RE_Grammar`, `Tests_CLAWS`, `Tests_TreeBank` and
   `Tests_Snobol4Parser` rewritten as `static readonly` pattern fields
   and one big match, translated from the SNOBOL4 demos; the parser now
-  follows `beauty.sno` pattern for pattern; 270 tests passing
+  follows `beauty.sno` pattern for pattern; `Tests_JSON` translates
+  `json.sno` and checks `citm_catalog.json` and `twitter.json` against the
+  spitbol counts; 287 tests passing
 - **Style:** all C# reflowed to 200 columns, no comments, no blank lines
 
 ---
