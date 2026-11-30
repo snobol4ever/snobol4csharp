@@ -1,5 +1,5 @@
 #!/usr/bin/env dotnet-script
-#r "../src/SNOBOL4/bin/Debug/net8.0/SNOBOL4.dll"
+#r "../src/SNOBOL4/bin/Debug/net10.0/SNOBOL4.dll"
 
 // recursive.csx — mutually recursive grammars with ζ
 //

@@ -9,7 +9,18 @@ full multi-project .NET 8 library.
 
 ## [Unreleased]
 
-- `Tests_JSON.cs` — JSON parser test pending port to delegate-capture API
+- **License:** relicensed from LGPL-3.0-or-later to MIT (`LICENSE`,
+  README, `PackageLicenseExpression`)
+- **Docs:** README and `.csx` examples updated for .NET 10 (`net10.0`
+  output path); `hello.csx` `#r` path made script-relative like the others
+- **New:** `CLAUDE.md` — guidance for Claude Code
+
+---
+
+## Stage 18 — JSON parser test enabled
+
+- `Tests_JSON.cs` ported to the delegate-capture API and enabled;
+  all 263 tests passing
 
 ---
 

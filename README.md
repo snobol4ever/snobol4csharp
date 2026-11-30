@@ -1,5 +1,5 @@
 # SNOBOL4csharp
-[![License: LGPL v3](https://img.shields.io/badge/License-LGPL_v3-blue.svg)](https://www.gnu.org/licenses/lgpl-3.0)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 A C# port of the SNOBOL4 pattern-matching engine, ported from
 [SNOBOL4python](https://github.com/LCherryholmes/SNOBOL4python).
@@ -68,9 +68,9 @@ SNOBOL4csharp/
 ## Setup
 
 ```bash
-# Install .NET 8
+# Install .NET 10
 # Ubuntu/Debian:
-sudo apt install dotnet-sdk-8.0
+sudo apt install dotnet-sdk-10.0
 
 # Install the dotnet-script runner (for .csx files)
 dotnet tool install -g dotnet-script
@@ -92,11 +92,11 @@ dotnet-script examples/hello.csx
 ```
 
 The `#r` line at the top of every `.csx` file references the compiled
-library relative to the project root:
+library relative to the script's own directory (`examples/`):
 
 ```csharp
 #!/usr/bin/env dotnet-script
-#r "src/SNOBOL4/bin/Debug/net8.0/SNOBOL4.dll"
+#r "../src/SNOBOL4/bin/Debug/net10.0/SNOBOL4.dll"
 
 using SNOBOL4;
 using static SNOBOL4.S4;
@@ -319,8 +319,7 @@ A `Slice` carries `.Start`, `.Stop`, `.Length`, and `.Of(subject)`.
 
 ## Status
 
-All xUnit tests passing. `Tests_JSON.cs` is disabled pending a port
-of the JSON grammar to the current delegate-capture API.
+All 263 xUnit tests passing, including `Tests_JSON.cs`.
 
 ---
 
@@ -334,8 +333,7 @@ The `ζ` deferred reference, `Φ`/`φ` regex bridge, shift-reduce parser stack, 
 
 ## Acknowledgments
 
-- **Jeffrey Cooper, M.D.** — snobol4csharp author
-- **Lon Jones Cherryholmes** — snobol4ever architecture, SNOBOL4python (the port source)
+- **Lon Jones Cherryholmes** — snobol4csharp author, snobol4ever architecture, SNOBOL4python (the port source)
 - **Phil Budne** — CSNOBOL4, oracle for correctness validation
 - **Ralph Griswold, Ivan Polonsky, David Farber** — SNOBOL4, Bell Labs, 1962–1967
 - **Lawrence Byrd** — the four-port model (1980)
@@ -345,4 +343,4 @@ The `ζ` deferred reference, `Φ`/`φ` regex bridge, shift-reduce parser stack, 
 
 ## License
 
-LGPL-3.0-or-later. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).

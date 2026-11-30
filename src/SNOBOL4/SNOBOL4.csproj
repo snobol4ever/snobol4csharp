@@ -13,7 +13,7 @@
     <Copyright>Copyright © 2026 Lon Jones Cherryholmes</Copyright>
     <Description>SNOBOL4-style pattern matching library for C# (.NET 10). Port of SNOBOL4python. Patterns are first-class objects; matching is lazy and backtracking; captures use plain C# delegates.</Description>
     <PackageTags>SNOBOL;SNOBOL4;SPITBOL;SPIPAT;pattern matching;string;parsing</PackageTags>
-    <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/LCherryholmes/SNOBOL4csharp</PackageProjectUrl>
     <RepositoryUrl>https://github.com/LCherryholmes/SNOBOL4csharp</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
