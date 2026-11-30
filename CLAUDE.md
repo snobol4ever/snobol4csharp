@@ -24,9 +24,17 @@ There is no separate linter. `Nullable` is enabled and `ImplicitUsings` is disab
 
 xUnit collection parallelization is turned off (`xunit.runner.json`). Corpus data files (`*.dat`, `porter_*.txt`, `roman.inc`) are copied to the test output directory. Tests open them by relative filename, so add any new data file as `<Content … CopyToOutputDirectory>` in the test csproj.
 
+## Code style (all `.cs` under `src/` and `tests/`)
+
+- **No comments and no blank lines.** The only comment allowed is the separator line: `/*`, then dashes, then `*/`, exactly 200 characters, at column 0.
+- **200-column limit, measured in UTF-8 bytes.** The Greek identifiers take 2 bytes each.
+- **An item that fits on one line goes on one line.** An item is a member, a statement, or a block with its else/catch chain.
+- **An item that doesn't fit opens its block on its own line.** Each child then goes on its own line one level deeper, by the same rule.
+- **Separators between members.** In namespace and type bodies, a separator goes between each multi-line member and its neighbours. Consecutive one-line members (fields, `=>` one-liners) form one group with no separators inside it.
+
 ## Architecture
 
-**Generator-based matching.** Every pattern subclasses `PATTERN` (Core.cs) and implements one method, `IEnumerable<Slice> γ()`. Each yielded `Slice` is one alternative match at the current cursor. Backtracking happens when the consumer calls `MoveNext()` again. Every primitive follows this contract (documented at the top of Primitives.cs):
+**Generator-based matching.** Every pattern subclasses `PATTERN` (Core.cs) and implements one method, `IEnumerable<Slice> γ()`. Each yielded `Slice` is one alternative match at the current cursor. Backtracking happens when the consumer calls `MoveNext()` again. Every primitive follows this contract:
 - set `st.pos` to the end of the match before yielding;
 - restore `st.pos` after the yield resumes;
 - yield nothing to fail.
