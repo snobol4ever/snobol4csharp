@@ -60,7 +60,6 @@ SNOBOL4csharp/
     hello.csx                identifier pattern quickstart
 
   SNOBOL4csharp.sln
-  snapshot.sh                zip a dated snapshot
 ```
 
 ---
