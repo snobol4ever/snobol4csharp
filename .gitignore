@@ -40,3 +40,8 @@ TestResults/
 
 # Claude Code
 CLAUDE.md
+
+# OpenCode
+.opencode/
+opencode.json
+problem.txt
