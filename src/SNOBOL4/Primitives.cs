@@ -116,7 +116,31 @@ namespace SNOBOL4 {
         readonly PATTERN? _P;
         public _FENCE() { _P = null; }
         public _FENCE(PATTERN p) { _P = p; }
-        public override IEnumerable<Slice> γ() { if (_P == null) { var s = Ϣ.Top; yield return new Slice(s.pos, s.pos); throw new F("FENCE"); } else { foreach (var s in _P.γ()) yield return s; } }
+        public override IEnumerable<Slice> γ() {
+            if (_P == null) {
+                var s = Ϣ.Top;
+                yield return new Slice(s.pos, s.pos);
+                throw new F("FENCE");
+            } else {
+                var st = Ϣ.Top;
+                int savedPos = st.pos;
+                int savedCstackCount = st.cstack.Count;
+                int savedItop = st.itop;
+                var savedIstack = new List<int>(st.istack);
+                int savedVstackCount = st.vstack.Count;
+                using (var enumerator = _P.γ().GetEnumerator()) {
+                    if (enumerator.MoveNext()) {
+                        yield return enumerator.Current;
+                    }
+                }
+                st.pos = savedPos;
+                while (st.cstack.Count > savedCstackCount) st.cstack.RemoveAt(st.cstack.Count - 1);
+                st.itop = savedItop;
+                st.istack.Clear();
+                st.istack.AddRange(savedIstack);
+                while (st.vstack.Count > savedVstackCount) st.vstack.RemoveAt(st.vstack.Count - 1);
+            }
+        }
         public override string ToString() => _P == null ? "FENCE()" : $"FENCE({_P})";
     }
 /*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
