@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using SNOBOL4;
@@ -35,6 +36,7 @@ namespace SNOBOL4.Tests {
         static readonly PATTERN f_L1            = FENCE(λ(() => fired = true)) + σ("z") | σ("b");
         static readonly PATTERN f_L2            = FENCE(λ(() => fired = true)) + σ("b");
         static readonly PATTERN f_M             = FENCE(BREAK(",") | REM()) * (v => STR = v) + Λ(() => STR != "");
+        static readonly PATTERN f_T1            = (FENCE(σ("a") | σ("ab")) + σ("x") | σ("ab")) + RPOS(0);
 /*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
         static readonly PATTERN f_R1            = nPush()
                                                 + (FENCE(Shift("t") + nInc()) + σ("z") | σ("b") + Shift("u") + nInc())
@@ -48,6 +50,13 @@ namespace SNOBOL4.Tests {
         static string Search(string s, PATTERN p) { Reset(); return Show(Engine.SEARCH(s, p)); }
         static string Bounded(Func<string> f) { var t = Task.Run(f); return t.Wait(5000) ? t.Result : "timeout"; }
         static string Tree(object o) => o is List<object> l ? "(" + string.Join(" ", l.Select(Tree)) + ")" : o.ToString()!;
+/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
+        static string Traced(string s, PATTERN p) {
+            var w = new StringWriter();
+            TRACE(TraceLevel.Info, 4, w);
+            try { Engine.MATCH(s, p); } finally { TRACE(TraceLevel.Off); }
+            return w.ToString().Replace("\r", "");
+        }
 /*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
         [Fact] public void A1_alternative_inside_FENCE_is_not_retried() => Assert.Equal("null X=- Y=- M=-", Match("ab", f_A1));
         [Fact] public void A2_FENCE_succeeds_with_first_match_of_P() => Assert.Equal("[0:1] X=- Y=- M=a", Match("ab", f_A2));
@@ -74,5 +83,16 @@ namespace SNOBOL4.Tests {
         [Fact] public void R1_Shift_and_nInc_inside_failed_FENCE_are_discarded() { Reset(); Assert.NotNull(Engine.MATCH("b", f_R1)); Assert.Equal("(R (u))", Tree(tree!)); }
         [Fact] public void M1_manual_example_comma_first_fails() { Reset(); Assert.Null(Engine.MATCH(",abc", f_M)); }
         [Fact] public void M2_manual_example_text_before_comma() { Reset(); Assert.Equal("[0:2]", Engine.MATCH("ab,c", f_M)?.ToString()); Assert.Equal("ab", STR); }
+        [Fact] public void M3_manual_example_no_comma_matches_to_end() { Reset(); Assert.Equal("[0:3]", Engine.MATCH("abc", f_M)?.ToString()); Assert.Equal("abc", STR); }
+/*----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
+        [Fact] public void T1_trace_indentation_restored_after_failed_FENCE() {
+            var expected = "'    '|   0|'ab  '     POS(0) SUCCESS(0,0)=\n"
+                         + "'   a'|   1|'b   '             σ(\"a\") SUCCESS(0,1)=a\n"
+                         + "'  ab'|   2|'    '         σ(\"ab\") SUCCESS(0,2)=ab\n"
+                         + "'  ab'|   2|'    '         RPOS(0) SUCCESS(2,0)=\n"
+                         + "'  ab'|   2|'    '         Σ(*2) SUCCESS(0,2)=ab\n"
+                         + "'  ab'|   2|'    '         Σ(*2) SUCCESS(0,2)=ab\n";
+            Assert.Equal(expected, Traced("ab", f_T1));
+        }
     }
 }
